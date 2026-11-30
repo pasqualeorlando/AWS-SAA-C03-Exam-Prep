@@ -1,0 +1,6 @@
+# The question bank must never be committed: the repository (and GitHub Pages) is public.
+*.pdf
+data/
+site/questions.json
+tools/extract_report.txt
+__pycache__/

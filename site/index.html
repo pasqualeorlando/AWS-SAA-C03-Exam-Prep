@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>SAA-C03 Exam Simulator</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>SAA-C03 Exam Simulator</h1>
+    <div class="header-right">
+      <div id="timer" class="timer hidden"></div>
+      <div id="user-box" class="user-box hidden">
+        <span id="user-email"></span>
+        <button id="signout-btn" type="button">Sign out</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Login -->
+    <section id="login-view" class="view">
+      <div class="card narrow">
+        <h2>Sign in</h2>
+        <form id="login-form">
+          <label>Email
+            <input type="email" id="login-email" autocomplete="username" required>
+          </label>
+          <label>Password
+            <input type="password" id="login-password" autocomplete="current-password" required>
+          </label>
+          <button type="submit" id="login-btn" class="primary">Sign in</button>
+        </form>
+        <p id="login-error" class="error"></p>
+      </div>
+    </section>
+
+    <!-- Home: new exam + statistics -->
+    <section id="home-view" class="view hidden">
+      <div class="card">
+        <h2>New exam</h2>
+        <p id="pool-info" class="muted">Loading…</p>
+        <div id="resume-box" class="resume hidden">
+          <p>You have an exam in progress on this device.</p>
+          <button id="resume-btn" class="primary" type="button">Resume</button>
+          <button id="discard-btn" type="button">Discard</button>
+        </div>
+        <form id="setup-form" class="setup-grid">
+          <label>Questions from
+            <select id="source">
+              <option value="all">All questions</option>
+              <option value="missed">Questions I got wrong last time</option>
+            </select>
+          </label>
+          <label>Number of questions
+            <input type="number" id="num-questions" min="1" value="65" required>
+          </label>
+          <label>Duration (minutes)
+            <input type="number" id="duration" min="1" value="130" required>
+          </label>
+          <label>Passing score (%)
+            <input type="number" id="pass-pct" min="1" max="100" value="72" required>
+          </label>
+          <div><button type="submit" id="start-btn" class="primary" disabled>Start exam</button></div>
+        </form>
+      </div>
+
+      <div id="stats" class="hidden">
+        <div class="stat-cards">
+          <div class="card stat"><div class="stat-value" id="st-exams"></div><div class="stat-label">Exams taken</div></div>
+          <div class="card stat"><div class="stat-value" id="st-avg"></div><div class="stat-label">Average score</div></div>
+          <div class="card stat"><div class="stat-value" id="st-pass"></div><div class="stat-label">Pass rate</div></div>
+          <div class="card stat"><div class="stat-value" id="st-best"></div><div class="stat-label">Best score</div></div>
+          <div class="card stat"><div class="stat-value" id="st-seen"></div><div class="stat-label">Questions seen</div></div>
+          <div class="card stat"><div class="stat-value" id="st-correct"></div><div class="stat-label">Correct on last attempt</div></div>
+        </div>
+
+        <div class="card">
+          <h3>Score trend <span class="muted small">(last 30 exams)</span></h3>
+          <div id="trend"></div>
+        </div>
+
+        <div class="card">
+          <h3>Most missed questions</h3>
+          <div id="missed-list"></div>
+          <button id="practice-missed-btn" type="button" class="primary">Practice questions I got wrong</button>
+        </div>
+
+        <div class="card">
+          <h3>Exam history</h3>
+          <div class="table-wrap">
+            <table class="history">
+              <thead><tr><th>Date</th><th>Questions</th><th>Score</th><th>Result</th><th>Time used</th><th></th></tr></thead>
+              <tbody id="history-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div id="no-stats" class="card muted hidden">No exams yet. Your statistics will appear here after your first exam.</div>
+    </section>
+
+    <!-- Exam -->
+    <section id="exam-view" class="view hidden">
+      <div class="exam-layout">
+        <div class="card question-card">
+          <div class="q-header">
+            <span id="q-counter"></span>
+            <span id="q-id" class="muted"></span>
+          </div>
+          <p id="q-text" class="q-text"></p>
+          <p id="q-hint" class="hint"></p>
+          <div id="q-options" class="options"></div>
+          <button id="gpt-btn" type="button" class="gpt" disabled>Check with ChatGPT &#8599;</button>
+          <div class="q-actions">
+            <button id="prev-btn" type="button">&larr; Previous</button>
+            <label class="flag"><input type="checkbox" id="flag-cb"> Mark for review</label>
+            <button id="next-btn" type="button">Next &rarr;</button>
+          </div>
+        </div>
+        <aside class="card nav-card">
+          <h3>Questions</h3>
+          <div id="q-grid" class="q-grid"></div>
+          <div class="legend">
+            <span><i class="sq answered"></i> answered</span>
+            <span><i class="sq flagged"></i> flagged</span>
+          </div>
+          <button id="submit-btn" type="button" class="primary wide">Submit exam</button>
+        </aside>
+      </div>
+    </section>
+
+    <!-- Results -->
+    <section id="results-view" class="view hidden">
+      <div class="card">
+        <h2 id="result-title"></h2>
+        <p id="result-date" class="muted"></p>
+        <p id="result-summary" class="summary"></p>
+        <p id="save-status"></p>
+        <div class="filters">
+          Show:
+          <label><input type="radio" name="filter" value="all" checked> All</label>
+          <label><input type="radio" name="filter" value="wrong"> Incorrect / unanswered</label>
+          <label><input type="radio" name="filter" value="flagged"> Flagged</label>
+        </div>
+        <button id="home-btn" type="button" class="primary">Back to home</button>
+      </div>
+      <div id="review-list"></div>
+    </section>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
