@@ -27,6 +27,7 @@ create table if not exists public.exams (
   duration_min  integer     not null,
   pass_pct      integer     not null,
   time_up       boolean     not null default false,
+  time_used_sec integer,                 -- time on the exam screen, excluding pauses
   question_ids  integer[]   not null,    -- question ids in the order they were shown
   answers       jsonb       not null,    -- {"0":["A"], "3":["B","D"]} keyed by position
   flags         integer[]   not null default '{}',
@@ -34,6 +35,9 @@ create table if not exists public.exams (
   correct       integer     not null,
   unanswered    integer     not null
 );
+
+-- Added later (pause support). Safe to re-run on an existing database.
+alter table public.exams add column if not exists time_used_sec integer;
 
 create index if not exists exams_user_finished_idx on public.exams (user_id, finished_at);
 

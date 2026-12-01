@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>SAA-C03 Exam Simulator</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
   <header>
@@ -128,6 +128,7 @@
             <span><i class="sq flagged"></i> flagged</span>
           </div>
           <button id="submit-btn" type="button" class="primary wide">Submit exam</button>
+          <button id="pause-btn" type="button" class="wide">Pause and go home</button>
         </aside>
       </div>
     </section>
@@ -151,6 +152,7 @@
     </section>
   </main>
 
-  <script type="module" src="app.js"></script>
+  <!-- Bump ?v= after changing app.js / db.js / style.css so browsers don't use a cached copy. -->
+  <script type="module" src="app.js?v=4"></script>
 </body>
 </html>

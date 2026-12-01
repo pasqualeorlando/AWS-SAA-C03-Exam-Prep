@@ -1,4 +1,4 @@
-import * as db from "./db.js";
+import * as db from "./db.js?v=4";
 
 const $ = (id) => document.getElementById(id);
 const STORAGE_PREFIX = "saa-c03-exam:";
@@ -88,8 +88,14 @@ function rowToExam(row) {
     passPct: row.pass_pct,
     startedAt: Date.parse(row.started_at),
     finishedAt: Date.parse(row.finished_at),
+    usedMs: row.time_used_sec != null ? row.time_used_sec * 1000 : null,
     timeUp: row.time_up,
   };
+}
+
+// Time actually spent on the exam (excludes pauses). Older exams fall back to wall-clock time.
+function usedMs(ex) {
+  return ex.usedMs != null ? ex.usedMs : ex.finishedAt - ex.startedAt;
 }
 
 // Builds a link that opens a new ChatGPT chat with the question prefilled.
@@ -146,8 +152,8 @@ $("login-form").addEventListener("submit", async (e) => {
 });
 
 $("signout-btn").addEventListener("click", async () => {
-  if (exam && !exam.submitted && !confirm("Sign out? Your exam in progress stays saved on this device.")) return;
-  clearInterval(timerHandle);
+  if (exam && !exam.submitted && !confirm("Sign out? Your exam is paused and stays saved on this device.")) return;
+  if (exam && !exam.submitted) pauseExam();
   await db.signOut();
   user = null; exam = null; pool = []; history = []; byId = new Map();
   showView("login");
@@ -198,10 +204,10 @@ function renderHome() {
   $("resume-box").classList.toggle("hidden", !inProgress);
   if (inProgress) {
     const answered = exam.ids.filter((_, i) => (exam.answers[i] || []).length).length;
-    const leftMin = Math.max(0, Math.ceil((exam.endAt - Date.now()) / 60000));
+    const remaining = exam.remainingMs != null ? exam.remainingMs : Math.max(0, (exam.endAt || 0) - Date.now());
+    const leftMin = Math.ceil(remaining / 60000);
     $("resume-info").textContent =
-      `You have an exam in progress on this device: ${answered} of ${exam.ids.length} answered, ` +
-      `${leftMin} min left. The timer keeps running while you're away.`;
+      `Exam paused: ${answered} of ${exam.ids.length} answered, ${leftMin} min left on the timer.`;
   }
   renderStats();
 }
@@ -272,7 +278,7 @@ function renderStats() {
   const body = $("history-body");
   body.replaceChildren();
   for (const { ex, s } of exams.slice().reverse()) {
-    const used = Math.round((ex.finishedAt - ex.startedAt) / 60000);
+    const used = Math.round(usedMs(ex) / 60000);
     body.append(el("tr", {},
       el("td", { textContent: fmtDate(ex.finishedAt) }),
       el("td", { textContent: String(s.total) }),
@@ -339,7 +345,7 @@ $("setup-form").addEventListener("submit", (e) => {
     durationMin: minutes,
     passPct,
     startedAt: Date.now(),
-    endAt: Date.now() + minutes * 60 * 1000,
+    remainingMs: minutes * 60 * 1000, // only counts down while the exam screen is open
     submitted: false,
   };
   saveLocal();
@@ -355,17 +361,35 @@ $("discard-btn").addEventListener("click", () => {
 });
 
 // ---------- exam ----------
+// The timer runs only while the exam screen is open. Remaining time is saved every second,
+// so going home, closing the tab or refreshing all pause the exam.
+let runStart = 0;      // when the current running stretch began
+let runRemaining = 0;  // remaining ms at that moment
+
 function startExam() {
+  if (exam.remainingMs == null) exam.remainingMs = Math.max(0, (exam.endAt || 0) - Date.now()); // older saves
   showView("exam");
   buildGrid();
   renderQuestion();
-  tick();
   clearInterval(timerHandle);
+  runStart = Date.now();
+  runRemaining = exam.remainingMs;
+  tick();
   timerHandle = setInterval(tick, 1000);
 }
 
+function pauseExam() {
+  if (!timerHandle) return;
+  clearInterval(timerHandle);
+  timerHandle = null;
+  exam.remainingMs = Math.max(0, runRemaining - (Date.now() - runStart));
+  saveLocal();
+}
+
 function tick() {
-  const left = Math.max(0, exam.endAt - Date.now());
+  const left = Math.max(0, runRemaining - (Date.now() - runStart));
+  exam.remainingMs = left;
+  saveLocal();
   const s = Math.floor(left / 1000);
   const hh = Math.floor(s / 3600);
   const mm = String(Math.floor((s % 3600) / 60)).padStart(2, "0");
@@ -478,10 +502,11 @@ document.addEventListener("keydown", (e) => {
 
 async function submitExam(timeUp) {
   if (!exam || exam.submitted) return;
-  clearInterval(timerHandle);
+  pauseExam();
   exam.submitted = true;
   exam.timeUp = timeUp;
-  exam.finishedAt = Math.min(Date.now(), exam.endAt);
+  exam.finishedAt = Date.now();
+  exam.usedMs = Math.min(exam.durationMin * 60000, exam.durationMin * 60000 - exam.remainingMs);
   saveLocal();
   showResults(exam, true);
   await trySave();
@@ -499,6 +524,7 @@ async function trySave() {
     duration_min: exam.durationMin,
     pass_pct: exam.passPct,
     time_up: !!exam.timeUp,
+    time_used_sec: Math.round(usedMs(exam) / 1000),
     question_ids: exam.ids,
     answers: exam.answers,
     flags: exam.flags,
@@ -525,7 +551,7 @@ function showResults(ex, isLocal) {
   shownIsLocal = isLocal;
   showView("results");
   const s = summarize(ex);
-  const usedMin = Math.round((ex.finishedAt - ex.startedAt) / 60000);
+  const usedMin = Math.round(usedMs(ex) / 60000);
   $("result-title").textContent = s.passed ? "PASS" : "FAIL";
   $("result-title").className = s.passed ? "pass" : "fail";
   $("result-date").textContent = fmtDate(ex.finishedAt);
@@ -618,12 +644,16 @@ function leaveResults() {
 }
 
 $("home-btn").addEventListener("click", leaveResults);
+$("pause-btn").addEventListener("click", () => {
+  pauseExam();
+  renderHome();
+});
 
 // Header "Home" button. Leaving a running exam keeps it saved locally so it can be resumed.
 $("nav-home-btn").addEventListener("click", () => {
   if (!pool.length) return; // still loading
   if (visible("results")) return leaveResults();
-  if (visible("exam")) clearInterval(timerHandle);
+  if (visible("exam")) pauseExam();
   renderHome();
 });
 
