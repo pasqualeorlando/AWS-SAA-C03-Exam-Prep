@@ -194,7 +194,15 @@ function renderHome() {
   $("pool-info").textContent = `${pool.length} questions available (${multi} with multiple answers).`;
   $("num-questions").max = pool.length;
   $("start-btn").disabled = false;
-  $("resume-box").classList.toggle("hidden", !(exam && !exam.submitted));
+  const inProgress = exam && !exam.submitted;
+  $("resume-box").classList.toggle("hidden", !inProgress);
+  if (inProgress) {
+    const answered = exam.ids.filter((_, i) => (exam.answers[i] || []).length).length;
+    const leftMin = Math.max(0, Math.ceil((exam.endAt - Date.now()) / 60000));
+    $("resume-info").textContent =
+      `You have an exam in progress on this device: ${answered} of ${exam.ids.length} answered, ` +
+      `${leftMin} min left. The timer keeps running while you're away.`;
+  }
   renderStats();
 }
 
@@ -600,13 +608,27 @@ function renderReview() {
 
 document.querySelectorAll('input[name="filter"]').forEach((r) => r.addEventListener("change", renderReview));
 
-$("home-btn").addEventListener("click", () => {
+function leaveResults() {
   if (shownIsLocal) {
     if (!shown.savedId && !confirm("This exam is not saved to your history yet. Leave and discard it?")) return;
     exam = null;
     saveLocal();
   }
   renderHome();
+}
+
+$("home-btn").addEventListener("click", leaveResults);
+
+// Header "Home" button. Leaving a running exam keeps it saved locally so it can be resumed.
+$("nav-home-btn").addEventListener("click", () => {
+  if (!pool.length) return; // still loading
+  if (visible("results")) return leaveResults();
+  if (visible("exam")) clearInterval(timerHandle);
+  renderHome();
 });
+
+function visible(view) {
+  return !$(`${view}-view`).classList.contains("hidden");
+}
 
 boot();
